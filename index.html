@@ -150,6 +150,9 @@ section.grp{margin-top:22px;scroll-margin-top:84px}
 .fld .digits{display:flex}
 .fld .digits span{flex:1;font:600 12px var(--mono)}
 .fld .digits span+span{box-shadow:-1px 0 0 color-mix(in srgb,var(--c) 22%,transparent)}
+.fld.opsplit{position:relative}
+.fld.opsplit::after{content:"";position:absolute;top:3px;bottom:3px;left:calc(500% / 7 - 1px);width:2px;border-radius:1px;
+  background:color-mix(in srgb,var(--c) 70%,transparent);pointer-events:none}
 .fld .c{font-size:9.5px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
 .k-fix{--c:var(--c-fix)} .k-op{--c:var(--c-op)} .k-reg{--c:var(--c-reg)} .k-imm{--c:var(--c-imm)} .k-oth{--c:var(--c-oth)}
 .sp16{grid-column:span 16}
@@ -2181,8 +2184,13 @@ function fieldHtml(f){
   const n=f.hi-f.lo+1, rng=f.hi===f.lo?"["+f.hi+"]":"["+f.hi+":"+f.lo+"]";
   if(f.value!==undefined){
     const bits=f.value.toString(2).padStart(n,"0");
-    const t=(f.cap?f.cap+" ":"")+"bits "+rng+" = "+bits+"b (0x"+f.value.toString(16)+")";
-    return '<div class="fld k-'+f.kind+'" style="grid-column:span '+n+'" title="'+esc(t)+'"><div class="digits">'+
+    let t=(f.cap?f.cap+" ":"")+"bits "+rng+" = "+bits+"b (0x"+f.value.toString(16)+")", cls="";
+    if(f.kind==="op"&&f.hi===6&&f.lo===0){ // 32-bit opcode: [1:0]=11 marks a non-compressed instruction
+      const o=f.value>>>2;
+      t="opcode [6:0] = "+bits+"b (0x"+f.value.toString(16).padStart(2,"0")+")\nopcode [6:2] = "+bits.slice(0,5)+"b (0x"+o.toString(16).padStart(2,"0")+")";
+      cls=" opsplit";
+    }
+    return '<div class="fld k-'+f.kind+cls+'" style="grid-column:span '+n+'" title="'+esc(t)+'"><div class="digits">'+
       [...bits].map(d=>"<span>"+d+"</span>").join("")+'</div><div class="c">'+esc(f.cap&&f.cap.length<=(n===1?2:n*3+1)?f.cap:"\u00a0")+'</div></div>';
   }
   let v=f.label, c=rng; const m=f.label.match(/^([^\[]+)\[(.+)\]$/);
@@ -2222,7 +2230,7 @@ function opInfo(i){
       sub.push("funct3 "+(f===null?"—":"0b"+f.toString(2).padStart(3,"0"))); }
     if(use7){ const f=bitsOf(i,31,25); key+="_7"+(f===null?"x":f); sort+=(f===null?128:f); fld.push("funct7 [31:25]");
       sub.push("funct7 "+(f===null?"—":"0b"+f.toString(2).padStart(7,"0"))); }
-    return {key, sort, bin:"0b"+v.toString(2).padStart(7,"0"), hex:"0x"+v.toString(16).padStart(2,"0"), name:OPN[v]||"", sub:sub.join(" · "), field:fld.join(" · ")};
+    return {key, sort, bin:"0b"+v.toString(2).padStart(7,"0"), hex:"0x"+v.toString(16).padStart(2,"0")+" · [6:2] 0x"+(v>>>2).toString(16).padStart(2,"0"), name:OPN[v]||"", sub:sub.join(" · "), field:fld.join(" · ")};
   }
   const q=i.match&3, f=(i.match>>>13)&7;
   return {key:"c"+q+"_"+f, sort:2e9+q*8+f, bin:"0b"+q.toString(2).padStart(2,"0"), hex:"C"+q, name:"C."+CMAP[q][f],
@@ -2232,7 +2240,7 @@ function matches(i,q){
   if(!q) return true;
   if(i.mn.toLowerCase().includes(q)||i.asm.toLowerCase().includes(q)) return true;
   const o=opInfo(i);
-  return o.name.toLowerCase()===q||o.bin===q||o.hex===q;
+  return o.name.toLowerCase()===q||o.bin===q||o.hex.split(" ")[0]===q;
 }
 function visibleGroups(){ return LEAF_ORDER.map(id=>GBY[id]).filter(g=>g&&!state.hidden[g.id]); }
 
